@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Conduit Fill Calculator (40% Rule)</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for professional look and feel */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fb;
+        }
+        .card {
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+            transition: transform 0.3s ease;
+        }
+        .cable-input-group {
+            border: 1px solid #e5e7eb;
+            transition: all 0.2s ease;
+        }
+        .cable-input-group:focus-within {
+            border-color: #10b981; /* Emerald 500 */
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+        }
+        /* Ensure inputs and selects are large enough for touch targets */
+        .large-touch-target {
+            min-height: 48px; 
+            padding: 0.75rem;
+        }
+        /* Mobile-first: Ensure radio buttons stack on small screens */
+        .nominal-size-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem; /* space-y-3 */
+        }
+        @media (min-width: 640px) {
+            .nominal-size-group {
+                flex-direction: row;
+                gap: 1.5rem; /* sm:space-x-6 */
+            }
+        }
+        /* Results grid adjustment for better mobile presentation */
+        #results .grid {
+            grid-template-columns: 1fr; /* Always one column on mobile */
+        }
+        @media (min-width: 768px) {
+            #results .grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr)); /* Two columns on desktop */
+            }
+        }
+
+        /* --- Print Styles for Clean Reporting --- */
+        @media print {
+            .card > section:not(#results),
+            .card > button:not(#reportActions button),
+            #reportActions,
+            #errorFeedback {
+                display: none !important; /* Hide input steps, error, and calculate button */
+            }
+            .card {
+                box-shadow: none !important; /* Remove shadows for clean print */
+                padding: 0 !important;
+            }
+            #app {
+                max-width: none !important;
+                width: 100% !important;
+            }
+            .mt-6.p-4.bg-yellow-100 {
+                border: 1px solid #ccc; /* Ensure disclaimer is visible */
+                padding: 10px;
+            }
+            /* Ensure results section is visible and styled for print */
+            #results {
+                background-color: white !important;
+                border: none !important;
+                padding: 0 !important;
+            }
+            
+            header {
+                margin-bottom: 20px !important;
+            }
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 min-h-screen flex items-start justify-center">
+
+    <div id="app" class="w-full max-w-xl md:max-w-4xl"> <!-- Adjusted max-w for better mobile fit -->
+        <header class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-gray-800">Wireman's Conduit Fill Calculator</h1>
+            <!-- TRADEMARK ADDED HERE -->
+            <p class="text-xs text-gray-400 font-medium italic mt-1">Application by: boyfriend elektrik</p> 
+            <p class="text-gray-500 mt-2">Calculate the minimum number of conduits required based on the 40% fill factor rule.</p>
+        </header>
+
+        <!-- Main Card Container -->
+        <div class="card bg-white p-6 md:p-8 rounded-xl">
+            
+            <!-- Step 1: Conduit Selection and ID Input -->
+            <section class="mb-8 p-4 bg-emerald-50 rounded-lg">
+                <h2 class="text-xl font-semibold text-emerald-700 mb-4">
+                    1. Select Nominal Conduit Size & Confirm Inner Diameter (ID)
+                </h2>
+                
+                <!-- Nominal Size Selection -->
+                <div class="nominal-size-group mb-6">
+                    <label class="flex items-center p-3 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-100 flex-1">
+                        <input type="radio" name="conduitNominalSize" value="20" class="form-radio h-5 w-5 text-emerald-600" checked>
+                        <span class="ml-3 text-lg font-medium text-gray-700">20mm Nominal</span>
+                    </label>
+                    <label class="flex items-center p-3 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-100 flex-1">
+                        <input type="radio" name="conduitNominalSize" value="25" class="form-radio h-5 w-5 text-emerald-600">
+                        <span class="ml-3 text-lg font-medium text-gray-700">25mm Nominal</span>
+                    </label>
+                </div>
+
+                <!-- Inner Diameter Input -->
+                <div>
+                    <label class="block text-base font-medium text-gray-700 mb-1" for="conduitID">Inner Diameter (ID) in millimeters (mm)</label>
+                    <input type="number" id="conduitID" value="17.5" min="1" step="0.1" class="w-full large-touch-target border-2 border-gray-300 rounded-md text-lg focus:ring-emerald-500 focus:border-emerald-500" placeholder="Enter actual ID">
+                    <p class="text-xs text-gray-500 mt-1">This value dictates the calculation. Change it if your conduit's actual inner diameter is different from the suggested default.</p>
+                </div>
+            </section>
+            
+            <!-- Step 2: Cable Selection -->
+            <section class="mb-8">
+                <h2 class="text-xl font-semibold text-gray-800 mb-4">
+                    2. Select Cable Types and Quantities (Up to 3 Types)
+                </h2>
+
+                <div id="cableInputs" class="space-y-4">
+                    <!-- Cable Input Group 1 (Initially shown) -->
+                    <!-- FIX: Added id="cableGroup1" here -->
+                    <div id="cableGroup1" class="cable-input-group p-4 rounded-lg bg-gray-50 flex flex-col sm:flex-row sm:space-x-4 space-y-3 sm:space-y-0">
+                        <div class="flex-1">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Cable Type 1 (mm²)</label>
+                            <select id="cableSize1" class="w-full large-touch-target border border-gray-300 rounded-md focus:ring-emerald-500 focus:border-emerald-500">
+                                <option value="0">--- Select Cable Size ---</option>
+                            </select>
+                        </div>
+                        <div class="flex-1">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Quantity</label>
+                            <!-- Updated value="" to force input interaction -->
+                            <input type="number" id="cableQuantity1" value="" min="0" class="w-full large-touch-target border border-gray-300 rounded-md focus:ring-emerald-500 focus:border-emerald-500" placeholder="Required number">
+                        </div>
+                    </div>
+                    
+                    <!-- Cable Input Group 2 (Hidden by default) -->
+                    <div class="cable-input-group p-4 rounded-lg bg-gray-50 flex flex-col sm:flex-row sm:space-x-4 space-y-3 sm:space-y-0 hidden" id="cableGroup2">
+                        <div class="flex-1">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Cable Type 2 (mm²)</label>
+                            <select id="cableSize2" class="w-full large-touch-target border border-gray-300 rounded-md focus:ring-emerald-500 focus:border-emerald-500">
+                                <option value="0">--- Select Cable Size ---</option>
+                            </select>
+                        </div>
+                        <div class="flex-1">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Quantity</label>
+                            <!-- Updated value="" to force input interaction -->
+                            <input type="number" id="cableQuantity2" value="" min="0" class="w-full large-touch-target border border-gray-300 rounded-md focus:ring-emerald-500 focus:border-emerald-500" placeholder="Required number">
+                        </div>
+                    </div>
+
+                    <!-- Cable Input Group 3 (Hidden by default) -->
+                    <div class="cable-input-group p-4 rounded-lg bg-gray-50 flex flex-col sm:flex-row sm:space-x-4 space-y-3 sm:space-y-0 hidden" id="cableGroup3">
+                        <div class="flex-1">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Cable Type 3 (mm²)</label>
+                            <select id="cableSize3" class="w-full large-touch-target border border-gray-300 rounded-md focus:ring-emerald-500 focus:border-emerald-500">
+                                <option value="0">--- Select Cable Size ---</option>
+                            </select>
+                        </div>
+                        <div class="flex-1">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Quantity</label>
+                            <!-- Updated value="" to force input interaction -->
+                            <input type="number" id="cableQuantity3" value="" min="0" class="w-full large-touch-target border border-gray-300 rounded-md focus:ring-emerald-500 focus:border-emerald-500" placeholder="Required number">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Action buttons for adding/resetting groups -->
+                <div class="mt-4 flex flex-col sm:flex-row space-y-3 sm:space-y-0 sm:space-x-3">
+                    <button onclick="addCableGroup()" id="addCableBtn" class="flex-1 px-4 py-3 bg-blue-500 text-white font-semibold rounded-lg shadow hover:bg-blue-600 transition disabled:opacity-50 disabled:cursor-not-allowed">
+                        Add Another Cable Type (Max 3)
+                    </button>
+                    <button onclick="resetInputs()" class="flex-1 px-4 py-3 bg-red-500 text-white font-semibold rounded-lg shadow hover:bg-red-600 transition">
+                        Reset
+                    </button>
+                </div>
+            </section>
+            
+            <!-- Error/Warning Feedback Area -->
+            <div id="errorFeedback" class="hidden p-3 mb-6 text-center bg-red-100 border-l-4 border-red-500 text-red-800 rounded-lg">
+                <!-- Error messages will appear here -->
+            </div>
+
+            <!-- Step 3: Calculation Button -->
+            <button onclick="calculateConduits()" class="w-full p-4 bg-emerald-600 text-white text-xl font-bold rounded-xl shadow-lg hover:bg-emerald-700 transition">
+                <h2 class="text-xl font-semibold">3. Calculate Required Conduits</h2>
+            </button>
+
+            <!-- Results Section -->
+            <section id="results" class="mt-8 p-6 bg-gray-100 rounded-xl hidden">
+                <h2 class="text-2xl font-bold text-center text-gray-800 mb-4">Calculation Results</h2>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-lg">
+                    <div class="p-3 bg-white rounded-lg shadow-sm">
+                        <p class="font-medium text-gray-600">Conduit Used (Nominal/ID):</p>
+                        <p id="resultConduitSize" class="text-xl font-bold text-emerald-600"></p>
+                    </div>
+                    <div class="p-3 bg-white rounded-lg shadow-sm">
+                        <p class="font-medium text-gray-600">Total Cable CSA Required:</p>
+                        <p id="resultTotalCableArea" class="text-xl font-bold text-blue-600"></p>
+                    </div>
+                    <div class="p-3 bg-white rounded-lg shadow-sm">
+                        <p class="font-medium text-gray-600">Max. Fill Area (40%):</p>
+                        <p id="resultMaxFillArea" class="text-xl font-bold text-emerald-600"></p>
+                    </div>
+                    <div class="p-3 bg-white rounded-lg shadow-sm">
+                        <p class="font-medium text-gray-600">Resulting Fill Percentage:</p>
+                        <p id="resultFillPercentage" class="text-xl font-bold text-yellow-600"></p>
+                    </div>
+                </div>
+
+                <div class="mt-6 p-4 text-center bg-emerald-100 rounded-lg border-2 border-emerald-500">
+                    <p class="text-xl font-semibold text-emerald-800">Minimum Conduits Required:</p>
+                    <p id="resultRequiredConduits" class="text-4xl font-extrabold text-emerald-700 mt-2"></p>
+                </div>
+                <div id="resultDetails" class="mt-4 text-sm text-gray-500 text-center"></div>
+            </section>
+            
+            <!-- New Report Action Button -->
+            <div id="reportActions" class="mt-4 hidden">
+                <button onclick="window.print()" class="w-full p-4 bg-indigo-600 text-white text-xl font-bold rounded-xl shadow-lg hover:bg-indigo-700 transition flex items-center justify-center">
+                    <svg class="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m0 2h10m-10 0v-3m10 3v-3m0-9H7M7 5h10"></path></svg>
+                    Generate Report (Print/Export PDF)
+                </button>
+            </div>
+        </div>
+
+        <!-- FOOTER: Copyright Notice Added Here -->
+        <footer class="mt-6 text-center text-sm text-gray-500">
+            <p>Copyright &copy; 2025 boyfriend elektrik. All rights reserved.</p>
+        </footer>
+        
+        <!-- Disclaimer/Note -->
+        <div class="mt-6 p-4 bg-yellow-100 border-l-4 border-yellow-500 text-yellow-800 rounded-lg text-sm">
+            <p class="font-bold">Important Note on Data:</p>
+            <p>The cable Cross-Sectional Areas (CSA) used in this calculation are based on **approximate Outer Diameters (OD)** of single-core PVC insulated cables from common industry tables, as the entire cable OD must be used for fill factor. Always consult specific manufacturer datasheets for final verification.</p>
+        </div>
+
+    </div>
+
+    <script>
+        /*
+         * Conduit Fill Calculator - Core Logic
+         * Copyright (c) 2025 boyfriend elektrik. All rights reserved.
+         * Unauthorized copying or modification of this file is strictly prohibited.
+         */
+        // Data structure containing the cross-sectional area (CSA) for each cable size.
+        // The CSA is calculated based on the *estimated Outer Diameter (OD)* of the entire insulated cable,
+        // as required by the 40% fill rule. A = π * (D/2)^2.
+        const CABLE_DATA = {
+            // Cable Size (mm²) : { label, area_mm2 (Calculated from approx OD) }
+            1.5: { label: '1.5 mm²', area: 9.62 },  // Approx OD: 3.5 mm
+            2.5: { label: '2.5 mm²', area: 12.57 }, // Approx OD: 4.0 mm
+            4.0: { label: '4.0 mm²', area: 18.10 }, // Approx OD: 4.8 mm
+            6.0: { label: '6.0 mm²', area: 23.76 }, // Approx OD: 5.5 mm
+            8.0: { label: '8.0 mm² (Estimate)', area: 28.27 }, // Approx OD: 6.0 mm (User requested, non-standard size)
+            10.0: { label: '10.0 mm²', area: 33.18 }, // Approx OD: 6.5 mm
+            16.0: { label: '16.0 mm²', area: 44.18 }  // Approx OD: 7.5 mm
+        };
+        
+        // Suggested Default Inner Diameters for Nominal Conduit Sizes
+        const CONDUIT_DEFAULTS = {
+            20: 17.5, // Common ID for 20mm Nominal
+            25: 22.0  // Common ID for 25mm Nominal
+        };
+
+        const NUM_CABLE_GROUPS = 3;
+
+        // --- Initialization Function ---
+        function initApp() {
+            const cableSizes = Object.keys(CABLE_DATA);
+            for (let i = 1; i <= NUM_CABLE_GROUPS; i++) {
+                const selectElement = document.getElementById(`cableSize${i}`);
+                if (selectElement) {
+                    // Populate dropdown options
+                    selectElement.innerHTML = '<option value="0">--- Select Cable Size ---</option>';
+                    cableSizes.forEach(size => {
+                        const option = document.createElement('option');
+                        option.value = size;
+                        option.textContent = CABLE_DATA[size].label;
+                        selectElement.appendChild(option);
+                    });
+                    // Removed input/change listeners to rely solely on the Calculate button
+                }
+            }
+            
+            // Removed input listener for conduitID
+            
+            // Attach change listeners to nominal size radio buttons
+            document.querySelectorAll('input[name="conduitNominalSize"]').forEach(radio => {
+                radio.addEventListener('change', handleNominalSizeChange);
+            });
+            
+            // Set initial default ID and hide results/error on load
+            document.querySelector('input[name="conduitNominalSize"][value="20"]').checked = true;
+            document.getElementById('conduitID').value = CONDUIT_DEFAULTS[20].toFixed(1);
+            
+            document.getElementById('results').classList.add('hidden');
+            document.getElementById('reportActions').classList.add('hidden');
+            document.getElementById('errorFeedback').classList.add('hidden');
+        }
+
+        function handleNominalSizeChange(event) {
+            const nominalSize = event.target.value;
+            const defaultID = CONDUIT_DEFAULTS[nominalSize];
+            
+            // Update the ID input field with the suggested default
+            document.getElementById('conduitID').value = defaultID.toFixed(1);
+            // Calculation is now only triggered by the button
+        }
+
+
+        // --- Core Calculation Function ---
+        function calculateConduits() {
+            let totalRequiredCableArea = 0;
+            let calculationPerformed = false;
+            let totalCableCount = 0;
+            let errorMessages = [];
+
+            const resultsSection = document.getElementById('results');
+            const reportActions = document.getElementById('reportActions');
+            const errorFeedback = document.getElementById('errorFeedback');
+            
+            // 1. Get Nominal Size and Conduit ID
+            const selectedNominalSize = document.querySelector('input[name="conduitNominalSize"]:checked').value;
+            const conduitIDElement = document.getElementById('conduitID');
+            const conduitID = parseFloat(conduitIDElement.value);
+
+            if (isNaN(conduitID) || conduitID <= 1) {
+                errorMessages.push("Please enter a valid Inner Diameter (ID) greater than 1 mm.");
+            }
+
+            // Calculate Conduit Area based on ID (A = π * (ID/2)^2)
+            const conduitRadius = conduitID / 2;
+            const totalConduitArea = Math.PI * conduitRadius * conduitRadius;
+            const maxFillArea = totalConduitArea * 0.40; // 40% fill factor
+
+            // 2. Iterate through cable groups (1 to 3)
+            for (let i = 1; i <= NUM_CABLE_GROUPS; i++) {
+                const sizeElement = document.getElementById(`cableSize${i}`);
+                const quantityElement = document.getElementById(`cableQuantity${i}`);
+                const groupElement = document.getElementById(`cableGroup${i}`);
+
+                // Only process visible groups or group 1
+                if (groupElement && (i === 1 || !groupElement.classList.contains('hidden'))) {
+                    
+                    const cableSize = parseFloat(sizeElement.value) || 0; 
+                    const rawQuantityValue = quantityElement.value;
+                    const quantity = parseInt(rawQuantityValue, 10);
+                    
+                    // Robust check: if quantity is NaN (empty string input), treat as 0
+                    const finalQuantity = isNaN(quantity) ? 0 : quantity;
+
+                    if (cableSize > 0 && finalQuantity > 0) {
+                        const cableArea = CABLE_DATA[cableSize].area;
+                        totalRequiredCableArea += cableArea * finalQuantity;
+                        totalCableCount += finalQuantity;
+                        
+                        // FIX: Ensure calculationPerformed flag is set if any single group is valid
+                        if (i === 1) { 
+                             // If cable group 1 is valid, set the flag.
+                             calculationPerformed = true;
+                        } else if (totalCableCount > 0) {
+                             // If other groups are used, ensure the flag is set if the total count is > 0
+                             calculationPerformed = true;
+                        }
+                    } else if (cableSize > 0 && finalQuantity === 0) {
+                        // Explicit error if size selected but quantity is missing or zero
+                        errorMessages.push(`Cable Type ${i} (${CABLE_DATA[cableSize].label}) requires a Quantity input greater than zero.`);
+                    }
+                }
+            }
+            
+            // Re-check after loop: if total cable count is > 0, the calculation was successful.
+            if (totalCableCount > 0) {
+                calculationPerformed = true;
+            }
+
+
+            if (!calculationPerformed && errorMessages.length === 0) {
+                 // Only show this generic error if no specific errors occurred but no data was provided at all.
+                 errorMessages.push("Please select at least one cable type and enter a quantity greater than zero.");
+            }
+            
+            // --- Error Handling and Display Logic ---
+            if (errorMessages.length > 0 || !calculationPerformed) {
+                // Display errors and hide results
+                errorFeedback.innerHTML = `<p class="font-bold">Calculation Error:</p><ul>${errorMessages.map(msg => `<li>- ${msg}</li>`).join('')}</ul>`;
+                errorFeedback.classList.remove('hidden');
+                resultsSection.classList.add('hidden');
+                reportActions.classList.add('hidden');
+                return;
+            } else {
+                // Clear errors if successful
+                errorFeedback.classList.add('hidden');
+            }
+
+
+            // 3. Calculate Required Conduits
+            const requiredConduits = Math.ceil(totalRequiredCableArea / maxFillArea);
+            
+            // 4. Calculate Final Fill Percentage (in the resulting number of conduits)
+            const finalFillArea = totalRequiredCableArea / requiredConduits;
+            const finalFillPercentage = (finalFillArea / totalConduitArea) * 100;
+
+            // 5. Display Results
+            document.getElementById('resultConduitSize').textContent = `${selectedNominalSize} mm Nominal (ID: ${conduitID.toFixed(1)} mm)`;
+            document.getElementById('resultTotalCableArea').textContent = `${totalRequiredCableArea.toFixed(2)} mm²`;
+            document.getElementById('resultMaxFillArea').textContent = `${maxFillArea.toFixed(2)} mm² (Per Conduit)`;
+            document.getElementById('resultRequiredConduits').textContent = requiredConduits;
+            
+            // Format and display the actual fill percentage
+            const fillPercentText = `${finalFillPercentage.toFixed(1)}%`;
+            const fillPercentageElement = document.getElementById('resultFillPercentage');
+            fillPercentageElement.textContent = fillPercentText;
+            
+            // Visual feedback on fill percentage
+            fillPercentageElement.classList.remove('text-green-600', 'text-yellow-600', 'text-red-600');
+            if (finalFillPercentage <= 20) {
+                fillPercentageElement.classList.add('text-green-600');
+            } else if (finalFillPercentage <= 40) {
+                fillPercentageElement.classList.add('text-yellow-600');
+            } else {
+                fillPercentageElement.classList.add('text-red-600'); 
+            }
+
+            document.getElementById('resultDetails').textContent = `Total of ${totalCableCount} cable(s) accommodated across ${requiredConduits} conduit(s).`;
+            
+            resultsSection.classList.remove('hidden');
+            reportActions.classList.remove('hidden'); // Show the report button
+        }
+
+        // --- UI Utility Functions ---
+
+        function addCableGroup() {
+            const group2 = document.getElementById('cableGroup2');
+            const group3 = document.getElementById('cableGroup3');
+            const addBtn = document.getElementById('addCableBtn');
+
+            if (group2.classList.contains('hidden')) {
+                group2.classList.remove('hidden');
+            } else if (group3.classList.contains('hidden')) {
+                group3.classList.remove('hidden');
+                addBtn.disabled = true; // Disable after the third group is shown
+                addBtn.textContent = "Maximum 3 Cable Types Added";
+            }
+            // Do not call calculateConduits here
+        }
+
+        function resetInputs() {
+            // Reset quantities and selections
+            for (let i = 1; i <= NUM_CABLE_GROUPS; i++) {
+                document.getElementById(`cableSize${i}`).value = '0';
+                // Reset to empty string to prompt user interaction
+                document.getElementById(`cableQuantity${i}`).value = ''; 
+            }
+            
+            // Reset visibility for groups 2 and 3
+            document.getElementById('cableGroup2').classList.add('hidden');
+            document.getElementById('cableGroup3').classList.add('hidden');
+
+            // Reset Add button
+            const addBtn = document.getElementById('addCableBtn');
+            addBtn.disabled = false;
+            addBtn.textContent = "Add Another Cable Type (Max 3)";
+
+            // Reset conduit selection to 20mm and set default ID
+            document.querySelector('input[name="conduitNominalSize"][value="20"]').checked = true;
+            document.getElementById('conduitID').value = CONDUIT_DEFAULTS[20].toFixed(1);
+
+            // Clear results and hide report button
+            document.getElementById('results').classList.add('hidden');
+            document.getElementById('reportActions').classList.add('hidden');
+            document.getElementById('errorFeedback').classList.add('hidden');
+        }
+
+        // Initialize the app when the page loads
+        window.onload = initApp;
+
+    </script>
+</body>
+</html>
